@@ -35,10 +35,7 @@ constexpr auto log2Pow2(uint32_t v) -> int32_t
     return r;
 }
 
-[[nodiscard]] constexpr auto mix(auto x, decltype(x) y, decltype(x) a) -> auto
-{
-    return x * (decltype(x)(1) - a) + y * a;
-}
+
 
 [[nodiscard]] constexpr auto min(auto x, auto y) -> auto
 {
@@ -484,6 +481,11 @@ constexpr auto sqrt(fixed32 const x) -> fixed32
     // res is now in Q8.8 format; shift left by 8 bits to convert to Q16.16 (.data)
     r.data = static_cast<int32_t>(res << 8);
     return r;
+}
+
+[[nodiscard]] constexpr auto mix(fixed32 x, fixed32 y, fixed32 a) -> fixed32
+{
+    return x * ((1.0_fx) - a) + y * a;
 }
 
 class vec2

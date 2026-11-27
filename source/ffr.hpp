@@ -409,30 +409,35 @@ public:
     auto drawArray_impl_(uint32_t first, uint32_t count) -> void
     {
 
-
-        std::byte const * vp = reinterpret_cast<std::byte const *>(vertex_pointer_);
-        std::byte const * cp = reinterpret_cast<std::byte const *>(color_pointer_);
-        auto vs = vertex_stride_;
-        auto cs = color_stride_;
-
-        if(vertex_stride_ == 0)
-        {
-            if constexpr (VERTEX_SIZE == 2)
-            {
-                vs = sizeof(vec2);
-            }
-            else if constexpr (VERTEX_SIZE == 3)
-            {
-
-            }
-        }
-
-
         uint16_t wc;
         vec3 wv0;
         vec3 wv1;
         vec3 wv2;
         vec3 wv4;
+
+        std::byte const * vp = reinterpret_cast<std::byte const *>(vertex_pointer_);
+        std::byte const * cp = reinterpret_cast<std::byte const *>(color_pointer_);
+        auto vs = vertex_stride_;
+        if(vertex_stride_ == 0)
+        {
+            vs = sizeof(fixed32) * VERTEX_SIZE;
+        }
+        vp = vp + (first*vs);
+
+        auto cs = color_stride_;
+        if(color_stride_ == 0 && color_pointer_)
+        {
+            cs = sizeof(uint16_t);
+            cp = cp + (first*cs);
+        }
+        else if(color_pointer_ == nullptr)
+        {
+            wc = color_stride_;
+            cs = 0;
+            cp = reinterpret_cast<std::byte const *>(&wc);
+        }
+
+
 
 
         if constexpr(VERTEX_SIZE == 2)
@@ -441,7 +446,65 @@ public:
         }
         else if constexpr (VERTEX_SIZE == 3)
         {
+            if constexpr(DT == DrawType::Points)
+            {
+                auto const vertIncrem = vs;
+                auto const colorIncrem = cs;
+                for(auto i = count; i > 0; --i)
+                {
+                    wv0 = readVertex<VERTEX_SIZE>(vp);
+                    wc = *reinterpret_cast<uint16_t const *>(cp);
+\
+                    vf_(wv0);
 
+                    if(clip_point_near(wv0))
+                    {
+                        project_to_ndc(wv0);
+                        if(clip_point_ndc(wv0))
+                        {
+                            to_screen_space(wv0);
+                            plot(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                        }
+                    }
+
+                    vp = vp + vertIncrem;
+                    cp = cp + colorIncrem;
+                }
+            }
+            else if constexpr (DT == DrawType::Lines)
+            {
+                auto const vertIncrem = vs*2;
+                auto const colorIncrem = cs*2;
+                for(auto i = count; i > 0; --i)
+                {
+                    auto const * vpvec3 = reinterpret_cast<vec3 const *>(vp);
+                    wv0 = readVertex<VERTEX_SIZE>(vp);
+                    wv1 = readVertex<VERTEX_SIZE>( vp + 1*(VERTEX_SIZE*sizeof(fixed32))) ;
+                    wc = *reinterpret_cast<uint16_t const *>(cp);
+
+                    vf_(wv0); vf_(wv1);
+
+                    if(clip_ == PolygonClipMode::None)
+                    {
+                        project_to_ndc(wv0); project_to_ndc(wv1);
+                        to_screen_space(wv0); to_screen_space(wv1);
+                        line(static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                             static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), wc);
+                    }
+                    else if(clip_ == PolygonClipMode::Trivial)
+                    {
+
+                    }
+                    else if(clip_ == PolygonClipMode::Accurate)
+                    {
+
+                    }
+
+                    vp = vp + vertIncrem;
+                    cp = cp + colorIncrem;
+                }
+
+            }
         }
 
     }
@@ -518,8 +581,24 @@ public:
         }
 
 
+        for(auto i = 0ul; i < working_vertex_buffer_.size(); ++i)
+        {
+            if(dt == DrawType::Points)
+            {
+                auto& wv0 = working_vertex_buffer_[i];
+                auto& wc = working_color_buffer_[i];
+                if(clip_point_near(wv0))
+                {
+                    project_to_ndc(wv0);
+                    if(clip_point_ndc(wv0))
+                    {
+                        to_screen_space(wv0);
+                        plot(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                    }
+                }
 
-
+            }
+        }
 
 
     }
@@ -542,17 +621,33 @@ protected:
                p.y > -1.0_fx && p.y < 1.0_fx;
     }
 
-    [[nodiscard]] constexpr bool clip_line_near_accurate(vec3& a, vec3& b)
+    [[nodiscard]] auto clip_line_near_trivial(vec3& a, vec3& b) -> bool
+    {
+        const bool a_behind = a.z < near_z_;
+        const bool b_behind = b.z < near_z_;
+
+        if (!a_behind && !b_behind)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+
+    [[nodiscard]] auto clip_line_near_accurate(vec3& a, vec3& b) -> bool
     {
 
         const bool a_behind = a.z < near_z_;
         const bool b_behind = b.z < near_z_;
 
-        if (!a_behind && !b_behind) {
+        if (!a_behind && !b_behind)
+        {
             return true;
         }
 
-        if (a_behind && b_behind) {
+        if (a_behind && b_behind)
+        {
             return false;
         }
 
@@ -564,14 +659,80 @@ protected:
             near_z_
         };
 
-        if (a_behind) {
+        if (a_behind)
+        {
             a = hit;
-        } else {
+        }
+        else
+        {
             b = hit;
         }
 
-        return false;
+        return true;
     }
+
+    [[nodiscard]] auto clip_line_ndc_trivial(vec3& a, vec3& b) -> bool
+    {
+        return a.x > -1.0_fx && a.x < 1.0_fx &&
+               a.y > -1.0_fx && a.y < 1.0_fx &&
+               b.x > -1.0_fx && b.x < 1.0_fx &&
+               b.y > -1.0_fx && b.y < 1.0_fx;
+    }
+
+    [[nodiscard]] auto clip_line_ndc_accurate(vec3& a, vec3& b) -> bool
+    {
+        // Clip window is [-1, 1] in both axes.
+        const fixed32 one  = 1.0_fx;
+        const fixed32 none = -1.0_fx;
+
+        enum : unsigned { OUT_L = 1, OUT_R = 2, OUT_B = 4, OUT_T = 8 };
+
+        const auto outcode = [&](const vec3& p)  -> unsigned
+        {
+            return (p.x < none ? OUT_L : 0u)
+            | (p.x > one  ? OUT_R : 0u)
+                | (p.y < none ? OUT_B : 0u)
+                | (p.y > one  ? OUT_T : 0u);
+        };
+
+        unsigned ca = outcode(a);
+        unsigned cb = outcode(b);
+
+        for (;;)
+        {
+            if (!(ca | cb)) return true;    // both inside: accept
+            if (ca & cb)    return false;   // both outside the same edge: reject
+
+            const bool     moveA = ca != 0; // clip whichever endpoint is outside
+            const unsigned c     = moveA ? ca : cb;
+            vec3& p = moveA ? a : b;
+
+            const fixed32 dx = b.x - a.x;
+            const fixed32 dy = b.y - a.y;
+
+            // t = (edge - p) / d, |t| <= 1, so d * t cannot overflow.
+            if (c & OUT_T) {                // y = +1
+                const fixed32 t = (one - p.y) / dy;
+                p.x += dx * t;
+                p.y  = one;
+            } else if (c & OUT_B) {         // y = -1
+                const fixed32 t = (none - p.y) / dy;
+                p.x += dx * t;
+                p.y  = none;
+            } else if (c & OUT_R) {         // x = +1
+                const fixed32 t = (one - p.x) / dx;
+                p.y += dy * t;
+                p.x  = one;
+            } else {                        // x = -1
+                const fixed32 t = (none - p.x) / dx;
+                p.y += dy * t;
+                p.x  = none;
+            }
+
+            (moveA ? ca : cb) = outcode(p);
+        }
+    }
+
 
     [[nodiscard]] auto clip_horizontal_line_screen(int32_t& x0, int32_t& y0, int32_t& x1) -> int32_t
     {
