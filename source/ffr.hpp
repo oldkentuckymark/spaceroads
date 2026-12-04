@@ -125,8 +125,6 @@ template<class Derived, class VERTEX_FUNCTION>
 class BaseContext
 {
 
-    static constexpr size_t MAX_VERTS{256};
-
 private:
     constexpr Derived& derived() { return static_cast<Derived&>(*this); }
 
@@ -827,7 +825,7 @@ public:
     }
 
 
-    auto drawArray2(DrawType const drawType, uint32_t const first, uint32_t const count) -> void
+    auto drawArray(DrawType const drawType, uint32_t const first, uint32_t const count) -> void
     {
         template for (constexpr auto e : std::define_static_array(std::meta::enumerators_of(^^DrawType)))
         {
@@ -840,85 +838,7 @@ public:
         }
     }
 
-    auto drawArray(DrawType const dt, uint32_t const first, uint32_t const count) -> void
-    {
-        current_draw_type_ = dt;
-        working_vertex_buffer_.clear();
-        working_color_buffer_.clear();
 
-        std::byte const * vp = reinterpret_cast<std::byte const *>(vertex_pointer_);
-        std::byte const * cp = reinterpret_cast<std::byte const *>(color_pointer_);
-        auto vs = vertex_stride_;
-        auto cs = color_stride_;
-
-        if(vertex_size_ == 2)
-        {
-            if(vs == 0) {vs = sizeof(vec2);}
-            for(auto const * p = vp + (first*vs); p < vp + ((first+count)*vs); p = p + vs)
-            {
-                working_vertex_buffer_.push_back( {reinterpret_cast<vec2 const*>(p)->x,reinterpret_cast<vec2 const*>(p)->y,0.0_fx} );
-            }
-
-        }
-        else if(vertex_size_ == 3)
-        {
-            if(vs == 0) {vs = sizeof(vec3);}
-            for(auto const * p = vp + (first*vs); p < vp + ((first+count)*vs); p = p + vs)
-            {
-                working_vertex_buffer_.push_back( {reinterpret_cast<vec3 const*>(p)[0]} );
-            }
-
-        }
-
-        //gather colors into working buffer
-        if(color_pointer_ == nullptr)
-        {
-            for(auto i = 0; i < working_vertex_buffer_.size(); ++i)
-            {
-                working_color_buffer_.push_back(color_stride_);
-            }
-        }
-        else
-        {
-            if(color_stride_ == 0) {cs = sizeof(uint16_t);}
-            for(auto const * p = cp + (first*cs); p < cp + ((first+count)*cs); p = p + cs)
-            {
-                working_color_buffer_.push_back(reinterpret_cast<uint16_t const*>(p)[0]);
-            }
-
-        }
-
-
-        //vertex_pipeline_();
-
-        //run vertex function
-        for(uint32_t i = 0; i < working_vertex_buffer_.size(); ++i)
-        {
-            vf_(working_vertex_buffer_[i]);
-        }
-
-
-        for(auto i = 0ul; i < working_vertex_buffer_.size(); ++i)
-        {
-            if(dt == DrawType::Points)
-            {
-                auto& wv0 = working_vertex_buffer_[i];
-                auto& wc = working_color_buffer_[i];
-                if(clip_point_near(wv0))
-                {
-                    project_to_ndc(wv0);
-                    if(clip_point_ndc(wv0))
-                    {
-                        to_screen_space(wv0);
-                        plot(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
-                    }
-                }
-
-            }
-        }
-
-
-    }
 
 
 
@@ -990,7 +910,7 @@ protected:
         return true;
     }
 
-    [[nodiscard]] auto clip_line_ndc_trivial(vec3 const & a, vec3 const& b) -> bool
+    [[nodiscard]] inline auto clip_line_ndc_trivial(vec3 const & a, vec3 const& b) -> bool
     {
         return a.x > -1.0_fx && a.x < 1.0_fx &&
                a.y > -1.0_fx && a.y < 1.0_fx &&
@@ -1057,7 +977,7 @@ protected:
     }
 
 
-    [[nodiscard]] auto clip_horizontal_line_screen(int32_t& x0, int32_t& y0, int32_t& x1) -> int32_t
+    [[nodiscard]] inline auto clip_horizontal_line_screen(int32_t& x0, int32_t& y0, int32_t& x1) -> int32_t
     {
         if (y0 < 0)                { return -1; }   // above screen: skip this row only
         if (y0 >= render_height_) { return 0; }    // below screen: nothing further can be visible
@@ -1069,7 +989,7 @@ protected:
         return 1;
     }
 
-    [[nodiscard]] auto clip_triangle_near_trivial(vec3 const& v0, vec3 const& v1, vec3 const& v2) -> ClipResult
+    [[nodiscard]] inline auto clip_triangle_near_trivial(vec3 const& v0, vec3 const& v1, vec3 const& v2) -> ClipResult
     {
         bool in0 = (v0.z >= near_z_);
         bool in1 = (v1.z >= near_z_);
@@ -1115,7 +1035,7 @@ protected:
         return output;
     }
 
-    [[nodiscard]] auto clip_quad_near_trivial(vec3 const& v0, vec3 const& v1, vec3 const& v2, vec3 const& v3) -> ClipResult
+    [[nodiscard]] inline auto clip_quad_near_trivial(vec3 const& v0, vec3 const& v1, vec3 const& v2, vec3 const& v3) -> ClipResult
     {
         bool in0 = (v0.z >= near_z_);
         bool in1 = (v1.z >= near_z_);
@@ -1176,7 +1096,7 @@ protected:
         p.y = p.y * invDiv(p.z);
     }
 
-    [[nodiscard]] auto is_cull_passing(vec3 const& v0, vec3 const& v1, vec3 const& v2) -> bool
+    [[nodiscard]] inline auto is_cull_passing(vec3 const& v0, vec3 const& v1, vec3 const& v2) -> bool
     {
         if (cull_ == FaceCullMode::None) { return true; }
         if (cull_ == FaceCullMode::All) { return false; }
@@ -1233,8 +1153,6 @@ protected:
     fixed32 aspect_ratio_{0.0_fx};
     fixed32 near_z_{0.0_fx};
 
-    std::inplace_vector<vec3,MAX_VERTS> working_vertex_buffer_;
-    std::inplace_vector<uint16_t,MAX_VERTS> working_color_buffer_;
     std::inplace_vector<vec3, 16> post_clip_verts1_;
     std::inplace_vector<vec3, 16> post_clip_verts2_;
 

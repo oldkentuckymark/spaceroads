@@ -50,12 +50,12 @@ public:
 
         if(inputs[UP])
         {
-            player_.velocity.z = player_.acceleration;
+            player_.velocity.z = player_.xSpeed;
 
         }
         if(inputs[DOWN])
         {
-            player_.velocity.z =  -player_.acceleration;
+            player_.velocity.z =  -player_.xSpeed;
         }
         if(inputs[RIGHT])
         {

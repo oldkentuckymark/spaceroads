@@ -29,29 +29,29 @@ public:
     auto operator()(ffm::vec3& in) -> void
     {
 
-        // 1. Model Space -> World Space
-        ffm::fixed32 wx = in.x + modelPos.x;
-        ffm::fixed32 wy = in.y + modelPos.y;
-        ffm::fixed32 wz = in.z + modelPos.z;
+        // // 1. Model Space -> World Space
+        // ffm::fixed32 wx = in.x + modelPos.x;
+        // ffm::fixed32 wy = in.y + modelPos.y;
+        // ffm::fixed32 wz = in.z + modelPos.z;
 
-        // 2. World Space -> Camera-Relative Space (Translate FIRST)
-        // This makes the camera the origin (0,0,0) for the rotation
-        ffm::fixed32 dx = wx - camPos.x;
-        ffm::fixed32 dy = wy - camPos.y;
-        ffm::fixed32 dz = wz - camPos.z;
+        // // 2. World Space -> Camera-Relative Space (Translate FIRST)
+        // // This makes the camera the origin (0,0,0) for the rotation
+        // ffm::fixed32 dx = wx - camPos.x;
+        // ffm::fixed32 dy = wy - camPos.y;
+        // ffm::fixed32 dz = wz - camPos.z;
 
-        // 3. Apply Camera Yaw Rotation around the Camera's position
-        ffm::fixed32 rx = dx * camYawCos - dz * camYawSin;
-        ffm::fixed32 rz = dx * camYawSin + dz * camYawCos;
-        // dy remains unchanged (Yaw only affects X and Z)
+        // // 3. Apply Camera Yaw Rotation around the Camera's position
+        // ffm::fixed32 rx = dx * camYawCos - dz * camYawSin;
+        // ffm::fixed32 rz = dx * camYawSin + dz * camYawCos;
+        // // dy remains unchanged (Yaw only affects X and Z)
 
-        // 4. Output to View Space
-        in.x = rx;
-        in.y = dy;
-        in.z = rz;
+        // // 4. Output to View Space
+        // in.x = rx;
+        // in.y = dy;
+        // in.z = rz;
 
 
-        //in = in + modelPos - camPos;
+        in = in + modelPos - camPos;
     }
 
     ffm::vec3 camPos{0.0_fx, 0.0_fx, 0.0_fx};
@@ -199,108 +199,100 @@ uint32_t getKeyState(uint16_t key_code)
 }
 
 
-
-class Timer {
+class GameTimer
+{
 public:
-    // Q16.16 fixed-point type (public data member as requested)
-    struct fixed32 {
-        int32_t data; // Q16.16 value: integer part in high 16 bits, fractional in low 16 bits
-    };
+    using u16 = std::uint16_t;
+    using u32 = std::uint32_t;
 
-    Timer() noexcept
-    {
-        stop();
-        *TM0CNT_L = 0;
-        *TM0CNT_H = 0;
-        m_overflow = 0;
-        m_prevLow = 0;
-        m_lastTicks = 0;
+    static constexpr u32 kMinHz      = 10;
+    static constexpr u32 kMaxHz      = 60;
+    static constexpr u32 kTimerHz    = 16'777'216 / 64;   // 262,144 ticks/sec
+    static constexpr u32 kMaxCatchup = 5;
+    static constexpr u32 kMaxElapsed = kTimerHz / 4;      // clamp to 250 ms
+
+    static_assert(std::uint64_t{kMaxElapsed} * kMaxHz < UINT32_MAX,
+                  "accumulator would overflow");
+
+    explicit constexpr GameTimer(u32 hz) noexcept
+        : hz_{std::clamp(hz, kMinHz, kMaxHz)},
+        dt_{ffm::fixed32::fromRaw(static_cast<std::int32_t>((65'536u + hz_ / 2) / hz_))} {}
+
+    void start() noexcept {
+        tm2_h() = 0;
+        tm3_h() = 0;
+        tm2_l() = 0;
+        tm3_l() = 0;
+        tm3_h() = kCascade | kEnable;
+        tm2_h() = kFreq64 | kEnable;
+        reset();
     }
 
-    // Start Timer0 free-running with prescaler = 1 (tick = 1 / CPU_HZ)
-    void start() noexcept
-    {
-        *TM0CNT_L = 0;
-        m_overflow = 0;
-        m_prevLow = 0;
-        m_lastTicks = 0;
-        *TM0CNT_H = static_cast<std::uint16_t>(TIMER_PRESCALE_1 | TIMER_ENABLE);
+    void reset() noexcept {
+        last_ = read_ticks();
+        acc_  = 0;
     }
 
-    // Stop Timer0
-    void stop() noexcept
-    {
-        std::uint16_t ctrl = *TM0CNT_H;
-        ctrl &= static_cast<std::uint16_t>(~TIMER_ENABLE);
-        *TM0CNT_H = ctrl;
-    }
+    [[nodiscard]] u32 poll() noexcept {
+        const u32 now     = read_ticks();
+        const u32 elapsed = std::min(now - last_, kMaxElapsed);
+        last_ = now;
 
-    // Return elapsed time since last getdt() as Q16.16 fixed-point (fixed32).
-    // The returned fixed32.data holds seconds in Q16.16 format.
-    fixed32 getdt() noexcept
-    {
-        const std::uint32_t ticks = readTicks32();
-        const std::uint32_t prev = m_lastTicks;
-        const std::uint32_t delta = ticks - prev; // unsigned wrap handles natural wrap-around
-        m_lastTicks = ticks;
+        acc_ += elapsed * hz_;
 
-        // Convert delta ticks to Q16.16 seconds.
-        // On GBA CPU_HZ = 16,777,216 = 2^24. So:
-        // fixed = (delta * 2^16) / 2^24 = delta / 2^8 = delta >> 8
-        // This avoids any division or floating point.
-        fixed32 out;
-        out.data = static_cast<int32_t>(delta >> SHIFT_TICKS_TO_Q16); // delta >> 8
-        return out;
-    }
-
-    // Optional: total seconds since start as Q16.16 (does not modify last-tick marker)
-    fixed32 totalSecondsFixed() noexcept
-    {
-        const std::uint32_t ticks = readTicks32();
-        fixed32 out;
-        out.data = static_cast<int32_t>(ticks >> SHIFT_TICKS_TO_Q16);
-        return out;
-    }
-
-private:
-    // Read a consistent 32-bit tick count by polling the 16-bit hardware counter
-    // and updating a software overflow counter when the 16-bit counter wraps.
-    // Note: if the 16-bit counter wraps multiple times between reads, extra wraps
-    // will not be detected. Call getdt() frequently enough (at least once per 65536 ticks).
-    std::uint32_t readTicks32() noexcept
-    {
-        const std::uint16_t low = *TM0CNT_L;
-
-        // Detect wrap relative to previous low value
-        if (low < m_prevLow) {
-            ++m_overflow;
+        u32 n = 0;
+        while (acc_ >= kTimerHz && n < kMaxCatchup) {
+            acc_ -= kTimerHz;
+            ++n;
         }
+        if (n == kMaxCatchup) acc_ = 0;
+        return n;
+    }
 
-        m_prevLow = low;
+    // Calls f(dt) once per due step; dt is a constant fixed32 in seconds.
+    template <std::invocable<ffm::fixed32> F>
+    void run(F&& f) noexcept(noexcept(f(ffm::fixed32{}))) {
+        for (u32 n = poll(); n != 0; --n) f(dt_);
+    }
 
-        return (static_cast<std::uint32_t>(m_overflow) << 16) | static_cast<std::uint32_t>(low);
+    [[nodiscard]] constexpr u32 hz() const noexcept { return hz_; }
+
+    // Step length in seconds, Q16.16.
+    [[nodiscard]] constexpr ffm::fixed32 dt() const noexcept { return dt_; }
+
+    // Progress into the next step, [0, 1) in Q16.16 (render interpolation).
+    [[nodiscard]] ffm::fixed32 alpha() const noexcept {
+        return ffm::fixed32::fromRaw(static_cast<std::int32_t>(
+            (static_cast<std::uint64_t>(acc_) << 16) / kTimerHz));
     }
 
 private:
-    // Hardware registers (memory-mapped IO)
-    static inline volatile std::uint16_t* const TM0CNT_L =
-        reinterpret_cast<volatile std::uint16_t*>(0x04000100);
-    static inline volatile std::uint16_t* const TM0CNT_H =
-        reinterpret_cast<volatile std::uint16_t*>(0x04000102);
+    static constexpr u16 kFreq64  = 1;
+    static constexpr u16 kCascade = 1 << 2;
+    static constexpr u16 kEnable  = 1 << 7;
 
-    // All constants inside the class
-    static constexpr std::uint16_t TIMER_ENABLE       = static_cast<std::uint16_t>(1u << 7);
-    static constexpr std::uint16_t TIMER_PRESCALE_1   = static_cast<std::uint16_t>(0u << 0);
+    static volatile u16& reg(std::uintptr_t addr) noexcept {
+        return *reinterpret_cast<volatile u16*>(addr);
+    }
+    static volatile u16& tm2_l() noexcept { return reg(0x0400'0108); }
+    static volatile u16& tm2_h() noexcept { return reg(0x0400'010A); }
+    static volatile u16& tm3_l() noexcept { return reg(0x0400'010C); }
+    static volatile u16& tm3_h() noexcept { return reg(0x0400'010E); }
 
-    // GBA CPU frequency: 16,777,216 Hz = 2^24
-    // SHIFT_TICKS_TO_Q16 = 24 - 16 = 8, so delta >> 8 yields Q16.16 seconds
-    static constexpr std::uint32_t CPU_HZ = 16'777'216u;
-    static constexpr int SHIFT_TICKS_TO_Q16 = 8;
+    [[nodiscard]] static u32 read_ticks() noexcept {
+        u16 hi, lo, hi2;
+        do {
+            hi  = tm3_l();
+            lo  = tm2_l();
+            hi2 = tm3_l();
+        } while (hi != hi2);
+        return (static_cast<u32>(hi) << 16) | lo;
+    }
 
-    // Software state (no atomics; single-threaded / non-interrupt use)
-    std::uint32_t m_overflow{0};   // number of times the 16-bit timer wrapped
-    std::uint16_t m_prevLow{0};    // previous low counter value for wrap detection
-    std::uint32_t m_lastTicks{0};  // last tick count returned by getdt()
+    u32      hz_;
+    ffm::fixed32  dt_;
+    u32      last_ = 0;
+    u32      acc_  = 0;
 };
 
 
@@ -310,14 +302,14 @@ int main(void)
     irqInit();
     //irqSet( IRQ_VBLANK, VblankInterrupt);
 
+    GameTimer timer{30};
+    timer.start();
     Game game;
     Renderer<Context> renderer;
-    //FixedPointTimer timer(0);
-    //timer.start(FixedPointTimer::PRESCALER_DIVS[1]);
+
 
     renderer.setPlayer(&game.player());
     renderer.setPlayerMesh(Mesh::SHIP_MESH);
-    //renderer.setDrawDistance(10);
     renderer.setLevel(&level0);
     renderer.setCamera(game.getCamera());
 
@@ -325,6 +317,8 @@ int main(void)
 
     while (true)
     {
+
+
         if(bool doinput = true)
         {
             inputs[0] = getKeyState(KEY_A);
@@ -341,7 +335,8 @@ int main(void)
 
 
         game.processInputs(inputs);
-        game.update(1.0_fx);
+        //game.update(1.0_fx);
+        timer.run( [&](ffm::fixed32 dt){ game.update(dt); } );
         renderer.draw();
     }
 
