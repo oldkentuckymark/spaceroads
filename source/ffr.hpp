@@ -94,7 +94,7 @@ enum class DrawType : uint32_t
     Triangles,
     TrianglesWireFrame,
     Quads,
-    QuadsWireFra
+    QuadsWireFrame
 };
 
 enum class FaceCullMode : uint32_t
@@ -409,11 +409,19 @@ public:
     auto drawArray_impl_(uint32_t first, uint32_t count) -> void
     {
 
+        constexpr uint32_t verts_per_prim =
+        (DT == DrawType::Points)                        ? 1u :
+        (DT == DrawType::Lines)                         ? 2u :
+        (DT == DrawType::Triangles ||
+         DT == DrawType::TrianglesWireFrame)             ? 3u :
+        (DT == DrawType::Quads ||
+         DT == DrawType::QuadsWireFrame)                 ? 4u : 0u;
+
         uint16_t wc;
         vec3 wv0;
         vec3 wv1;
         vec3 wv2;
-        vec3 wv4;
+        vec3 wv3;
 
         std::byte const * vp = reinterpret_cast<std::byte const *>(vertex_pointer_);
         std::byte const * cp = reinterpret_cast<std::byte const *>(color_pointer_);
@@ -425,6 +433,7 @@ public:
         vp = vp + (first*vs);
 
         auto cs = color_stride_;
+
         if(color_stride_ == 0 && color_pointer_)
         {
             cs = sizeof(uint16_t);
@@ -436,9 +445,13 @@ public:
             cs = 0;
             cp = reinterpret_cast<std::byte const *>(&wc);
         }
+        if(color_stride_ && color_pointer_)
+        {
+            cp = cp + (first*cs);
+        }
 
-
-
+        auto const vertIncrem  = vs * verts_per_prim;
+        auto const colorIncrem = cs * verts_per_prim;
 
         if constexpr(VERTEX_SIZE == 2)
         {
@@ -448,22 +461,29 @@ public:
         {
             if constexpr(DT == DrawType::Points)
             {
-                auto const vertIncrem = vs;
-                auto const colorIncrem = cs;
-                for(auto i = count; i > 0; --i)
+                for(auto i = count; i >= verts_per_prim; i -= verts_per_prim)
                 {
                     wv0 = readVertex<VERTEX_SIZE>(vp);
                     wc = *reinterpret_cast<uint16_t const *>(cp);
 \
                     vf_(wv0);
 
-                    if(clip_point_near(wv0))
+                    if(clip_ == PolygonClipMode::None)
                     {
                         project_to_ndc(wv0);
-                        if(clip_point_ndc(wv0))
+                        to_screen_space(wv0);
+                        plot(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                    }
+                    else if(clip_ == PolygonClipMode::Trivial || clip_ == PolygonClipMode::Accurate)
+                    {
+                        if(clip_point_near(wv0))
                         {
-                            to_screen_space(wv0);
-                            plot(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                            project_to_ndc(wv0);
+                            if(clip_point_ndc(wv0))
+                            {
+                                to_screen_space(wv0);
+                                plot(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                            }
                         }
                     }
 
@@ -473,13 +493,10 @@ public:
             }
             else if constexpr (DT == DrawType::Lines)
             {
-                auto const vertIncrem = vs*2;
-                auto const colorIncrem = cs*2;
-                for(auto i = count; i > 0; --i)
+                for(auto i = count; i >= verts_per_prim; i -= verts_per_prim)
                 {
-                    auto const * vpvec3 = reinterpret_cast<vec3 const *>(vp);
                     wv0 = readVertex<VERTEX_SIZE>(vp);
-                    wv1 = readVertex<VERTEX_SIZE>( vp + 1*(VERTEX_SIZE*sizeof(fixed32))) ;
+                    wv1 = readVertex<VERTEX_SIZE>( vp + vs  ) ;
                     wc = *reinterpret_cast<uint16_t const *>(cp);
 
                     vf_(wv0); vf_(wv1);
@@ -493,10 +510,29 @@ public:
                     }
                     else if(clip_ == PolygonClipMode::Trivial)
                     {
-
+                        if(clip_line_near_trivial(wv0,wv1))
+                        {
+                            project_to_ndc(wv0); project_to_ndc(wv1);
+                            if(clip_line_ndc_trivial(wv0,wv1))
+                            {
+                                to_screen_space(wv0); to_screen_space(wv1);
+                                line(static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                                    static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), wc);
+                            }
+                        }
                     }
                     else if(clip_ == PolygonClipMode::Accurate)
                     {
+                        if(clip_line_near_accurate(wv0,wv1))
+                        {
+                            project_to_ndc(wv0); project_to_ndc(wv1);
+                            if(clip_line_ndc_accurate(wv0,wv1))
+                            {
+                                to_screen_space(wv0); to_screen_space(wv1);
+                                line(static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                                     static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), wc);
+                            }
+                        }
 
                     }
 
@@ -505,6 +541,291 @@ public:
                 }
 
             }
+            else if constexpr (DT == DrawType::Triangles)
+            {
+                auto const vs2 = vs*2;
+                for(auto i = count; i >= verts_per_prim; i -= verts_per_prim)
+                {
+                    wv0 = readVertex<VERTEX_SIZE>(vp);
+                    wv1 = readVertex<VERTEX_SIZE>( vp + vs  );
+                    wv2 = readVertex<VERTEX_SIZE>( vp + vs2 );
+                    wc = *reinterpret_cast<uint16_t const *>(cp);
+
+                    vf_(wv0); vf_(wv1); vf_(wv2);
+
+                    if(clip_ == PolygonClipMode::None)
+                    {
+                        project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2);
+                        to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2);
+                        if(is_cull_passing(wv0,wv1,wv2))
+                        {
+                            triangle
+                            (
+                            static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                            static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y),
+                            static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y), wc
+                            );
+                        }
+
+                    }
+                    else if(clip_ == PolygonClipMode::Trivial)
+                    {
+                        auto const cr = clip_triangle_near_trivial(wv0,wv1,wv2);
+                        if(cr == ClipResult::Accept)
+                        {
+                            project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2);
+                            to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2);
+                            if(is_cull_passing(wv0,wv1,wv2))
+                            {
+                                triangle
+                                (
+                                static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                                static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y),
+                                static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y), wc
+                                );
+                            }
+                        }
+                    }
+                    else if(clip_ == PolygonClipMode::Accurate)
+                    {
+                        auto clipped = clip_triangle_near_accurate(wv0,wv1,wv2);
+                        for(auto c = 0ul; c < clipped.size(); c = c + verts_per_prim)
+                        {
+                            project_to_ndc(clipped[c+0]); project_to_ndc(clipped[c+1]); project_to_ndc(clipped[c+2]);
+                            to_screen_space(clipped[c+0]); to_screen_space(clipped[c+1]); to_screen_space(clipped[c+2]);
+                            if(is_cull_passing(clipped[c+0],clipped[c+1],clipped[c+2]))
+                            {
+                                triangle
+                                (
+                                static_cast<int32_t>(clipped[c+0].x),static_cast<int32_t>(clipped[c+0].y),
+                                static_cast<int32_t>(clipped[c+1].x),static_cast<int32_t>(clipped[c+1].y),
+                                static_cast<int32_t>(clipped[c+2].x),static_cast<int32_t>(clipped[c+2].y), wc
+                                );
+                            }
+                        }
+
+                    }
+
+                    vp = vp + vertIncrem;
+                    cp = cp + colorIncrem;
+                }
+
+            }
+            else if constexpr (DT == DrawType::TrianglesWireFrame)
+            {
+                auto const vs2 = vs*2;
+                for(auto i = count; i >= verts_per_prim; i -= verts_per_prim)
+                {
+                    wv0 = readVertex<VERTEX_SIZE>(vp);
+                    wv1 = readVertex<VERTEX_SIZE>( vp + vs  );
+                    wv2 = readVertex<VERTEX_SIZE>( vp + vs2 );
+                    wc = *reinterpret_cast<uint16_t const *>(cp);
+
+                    vf_(wv0); vf_(wv1); vf_(wv2);
+
+                    if(clip_ == PolygonClipMode::None)
+                    {
+                        project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2);
+                        to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2);
+                        if(is_cull_passing(wv0,wv1,wv2))
+                        {
+                            line(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y),
+                                 static_cast<int32_t>(wv1.x), static_cast<int32_t>(wv1.y), wc);
+                            line(static_cast<int32_t>(wv1.x), static_cast<int32_t>(wv1.y),
+                                 static_cast<int32_t>(wv2.x), static_cast<int32_t>(wv2.y), wc);
+                            line(static_cast<int32_t>(wv2.x), static_cast<int32_t>(wv2.y),
+                                 static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                        }
+
+                    }
+                    else if(clip_ == PolygonClipMode::Trivial)
+                    {
+                        auto const cr = clip_triangle_near_trivial(wv0,wv1,wv2);
+                        if(cr == ClipResult::Accept)
+                        {
+                            project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2);
+                            to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2);
+                            if(is_cull_passing(wv0,wv1,wv2))
+                            {
+                                line(static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y),
+                                     static_cast<int32_t>(wv1.x), static_cast<int32_t>(wv1.y), wc);
+                                line(static_cast<int32_t>(wv1.x), static_cast<int32_t>(wv1.y),
+                                     static_cast<int32_t>(wv2.x), static_cast<int32_t>(wv2.y), wc);
+                                line(static_cast<int32_t>(wv2.x), static_cast<int32_t>(wv2.y),
+                                     static_cast<int32_t>(wv0.x), static_cast<int32_t>(wv0.y), wc);
+                            }
+                        }
+                    }
+                    else if(clip_ == PolygonClipMode::Accurate)
+                    {
+                        auto clipped = clip_triangle_near_accurate(wv0,wv1,wv2);
+                        for(auto c = 0ul; c < clipped.size(); c = c + verts_per_prim)
+                        {
+                            project_to_ndc(clipped[c+0]); project_to_ndc(clipped[c+1]); project_to_ndc(clipped[c+2]);
+                            to_screen_space(clipped[c+0]); to_screen_space(clipped[c+1]); to_screen_space(clipped[c+2]);
+                            if(is_cull_passing(clipped[c+0],clipped[c+1],clipped[c+2]))
+                            {
+                                line(static_cast<int32_t>(clipped[c+0].x), static_cast<int32_t>(clipped[c+0].y),
+                                     static_cast<int32_t>(clipped[c+1].x), static_cast<int32_t>(clipped[c+1].y), wc);
+                                line(static_cast<int32_t>(clipped[c+1].x), static_cast<int32_t>(clipped[c+1].y),
+                                     static_cast<int32_t>(clipped[c+2].x), static_cast<int32_t>(clipped[c+2].y), wc);
+                                line(static_cast<int32_t>(clipped[c+2].x), static_cast<int32_t>(clipped[c+2].y),
+                                     static_cast<int32_t>(clipped[c+0].x), static_cast<int32_t>(clipped[c+0].y), wc);
+                            }
+                        }
+
+                    }
+
+                    vp = vp + vertIncrem;
+                    cp = cp + colorIncrem;
+                }
+
+            }
+            else if constexpr (DT == DrawType::Quads)
+            {
+                auto const vs2 = vs*2;
+                auto const vs3 = vs*3;
+                for(auto i = count; i >= verts_per_prim; i -= verts_per_prim)
+                {
+                    wv0 = readVertex<VERTEX_SIZE>(vp);
+                    wv1 = readVertex<VERTEX_SIZE>( vp + vs  );
+                    wv2 = readVertex<VERTEX_SIZE>( vp + vs2 );
+                    wv3 = readVertex<VERTEX_SIZE>( vp + vs3 );
+                    wc = *reinterpret_cast<uint16_t const *>(cp);
+
+                    vf_(wv0); vf_(wv1); vf_(wv2); vf_(wv3);
+
+                    if(clip_ == PolygonClipMode::None)
+                    {
+                        project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2); project_to_ndc(wv3);
+                        to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2); to_screen_space(wv3);
+                        if(is_cull_passing(wv0,wv1,wv2))
+                        {
+                            quad
+                            (
+                            static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                            static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y),
+                            static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y),
+                            static_cast<int32_t>(wv3.x),static_cast<int32_t>(wv3.y), wc
+                            );
+                        }
+
+                    }
+                    else if(clip_ == PolygonClipMode::Trivial)
+                    {
+                        auto const cr = clip_triangle_near_trivial(wv0,wv1,wv2);
+                        if(cr == ClipResult::Accept)
+                        {
+                            project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2); project_to_ndc(wv3);
+                            to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2); to_screen_space(wv3);
+                            if(is_cull_passing(wv0,wv1,wv2))
+                            {
+                                quad
+                                (
+                                static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y),
+                                static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y),
+                                static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y),
+                                static_cast<int32_t>(wv3.x),static_cast<int32_t>(wv3.y), wc
+                                );
+                            }
+                        }
+                    }
+                    else if(clip_ == PolygonClipMode::Accurate)
+                    {
+                        auto clipped = clip_quad_near_accurate(wv0,wv1,wv2, wv3);
+                        for(auto c = 0ul; c < clipped.size(); c = c + 3)
+                        {
+                            project_to_ndc(clipped[c+0]); project_to_ndc(clipped[c+1]); project_to_ndc(clipped[c+2]);
+                            to_screen_space(clipped[c+0]); to_screen_space(clipped[c+1]); to_screen_space(clipped[c+2]);
+                            if(is_cull_passing(clipped[c+0],clipped[c+1],clipped[c+2]))
+                            {
+                                //clip_quad, returns traiangles
+                                triangle
+                                (
+                                static_cast<int32_t>(clipped[c+0].x),static_cast<int32_t>(clipped[c+0].y),
+                                static_cast<int32_t>(clipped[c+1].x),static_cast<int32_t>(clipped[c+1].y),
+                                static_cast<int32_t>(clipped[c+2].x),static_cast<int32_t>(clipped[c+2].y), wc
+                                );
+                            }
+                        }
+
+                    }
+
+                    vp = vp + vertIncrem;
+                    cp = cp + colorIncrem;
+                }
+
+            }
+            else if constexpr (DT == DrawType::QuadsWireFrame)
+            {
+                auto const vs2 = vs*2;
+                auto const vs3 = vs*3;
+                for(auto i = count; i >= verts_per_prim; i -= verts_per_prim)
+                {
+                    wv0 = readVertex<VERTEX_SIZE>(vp);
+                    wv1 = readVertex<VERTEX_SIZE>( vp + vs  );
+                    wv2 = readVertex<VERTEX_SIZE>( vp + vs2 );
+                    wv3 = readVertex<VERTEX_SIZE>( vp + vs3 );
+                    wc = *reinterpret_cast<uint16_t const *>(cp);
+
+                    vf_(wv0); vf_(wv1); vf_(wv2); vf_(wv3);
+
+                    if(clip_ == PolygonClipMode::None)
+                    {
+                        project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2); project_to_ndc(wv3);
+                        to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2); to_screen_space(wv3);
+                        if(is_cull_passing(wv0,wv1,wv2))
+                        {
+                            line(static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y), static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), wc);
+                            line(static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y), wc);
+                            line(static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y), static_cast<int32_t>(wv3.x),static_cast<int32_t>(wv3.y), wc);
+                            line(static_cast<int32_t>(wv3.x),static_cast<int32_t>(wv3.y), static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y), wc);
+                        }
+
+                    }
+                    else if(clip_ == PolygonClipMode::Trivial)
+                    {
+                        auto const cr = clip_triangle_near_trivial(wv0,wv1,wv2);
+                        if(cr == ClipResult::Accept)
+                        {
+                            project_to_ndc(wv0); project_to_ndc(wv1); project_to_ndc(wv2); project_to_ndc(wv3);
+                            to_screen_space(wv0); to_screen_space(wv1); to_screen_space(wv2); to_screen_space(wv3);
+                            if(is_cull_passing(wv0,wv1,wv2))
+                            {
+                                line(static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y), static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), wc);
+                                line(static_cast<int32_t>(wv1.x),static_cast<int32_t>(wv1.y), static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y), wc);
+                                line(static_cast<int32_t>(wv2.x),static_cast<int32_t>(wv2.y), static_cast<int32_t>(wv3.x),static_cast<int32_t>(wv3.y), wc);
+                                line(static_cast<int32_t>(wv3.x),static_cast<int32_t>(wv3.y), static_cast<int32_t>(wv0.x),static_cast<int32_t>(wv0.y), wc);
+                            }
+                        }
+                    }
+                    else if(clip_ == PolygonClipMode::Accurate)
+                    {
+                        auto clipped = clip_quad_near_accurate(wv0,wv1,wv2, wv3);
+                        for(auto c = 0ul; c < clipped.size(); c = c + 3)
+                        {
+                            project_to_ndc(clipped[c+0]); project_to_ndc(clipped[c+1]); project_to_ndc(clipped[c+2]);
+                            to_screen_space(clipped[c+0]); to_screen_space(clipped[c+1]); to_screen_space(clipped[c+2]);
+                            if(is_cull_passing(clipped[c+0],clipped[c+1],clipped[c+2]))
+                            {
+                                //clip_quad, returns traiangles
+                                line(static_cast<int32_t>(clipped[c+0].x), static_cast<int32_t>(clipped[c+0].y),
+                                     static_cast<int32_t>(clipped[c+1].x), static_cast<int32_t>(clipped[c+1].y), wc);
+                                line(static_cast<int32_t>(clipped[c+1].x), static_cast<int32_t>(clipped[c+1].y),
+                                     static_cast<int32_t>(clipped[c+2].x), static_cast<int32_t>(clipped[c+2].y), wc);
+                                line(static_cast<int32_t>(clipped[c+2].x), static_cast<int32_t>(clipped[c+2].y),
+                                     static_cast<int32_t>(clipped[c+0].x), static_cast<int32_t>(clipped[c+0].y), wc);
+                            }
+                        }
+
+                    }
+
+                    vp = vp + vertIncrem;
+                    cp = cp + colorIncrem;
+                }
+
+            }
+
         }
 
     }
@@ -671,7 +992,7 @@ protected:
         return true;
     }
 
-    [[nodiscard]] auto clip_line_ndc_trivial(vec3& a, vec3& b) -> bool
+    [[nodiscard]] auto clip_line_ndc_trivial(vec3 const & a, vec3 const& b) -> bool
     {
         return a.x > -1.0_fx && a.x < 1.0_fx &&
                a.y > -1.0_fx && a.y < 1.0_fx &&
@@ -873,8 +1194,6 @@ protected:
         {
             return nz > 0.0_fx;
         }
-
-        return false;
     }
 
     inline auto to_screen_space(vec3& p) -> void

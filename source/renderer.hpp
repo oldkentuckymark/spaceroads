@@ -29,7 +29,7 @@ public:
         //if (!current_level_ || !current_player_) [[unlikely]] return;
 
         ctx.setFaceCulling(ffr::FaceCullMode::Back);
-        ctx.setClipMode(ffr::PolygonClipMode::Trivial);
+        ctx.setClipMode(ffr::PolygonClipMode::Accurate);
         ctx.clear();
 
         // 1. Update camera position and view angle
@@ -41,9 +41,6 @@ public:
 
         // 2. Populate member buffer in-place to avoid stack allocation
         castAndProcessRayField(current_camera_->position.x, current_camera_->position.z, current_camera_->yaw);
-
-        // 3. Render visible cells with state caching
-        void const* last_vertex_ptr = nullptr;
 
         for (RayHit const hit : hits_buffer_)
         {
@@ -60,13 +57,13 @@ public:
 
             ctx.setColorPointer(0, current_level_->getCellColorBufferPtr(hit.w, hit.l));
             ctx.setVertexPointer(3, sizeof(Vertex), &mesh[0].position);
-            ctx.drawArray2(ffr::DrawType::Points, 0, mesh.size());
+            ctx.drawArray2(ffr::DrawType::Quads, 0, mesh.size());
         }
 
         vfn.modelPos = current_player_->position;
         ctx.setColorPointer(sizeof(Vertex), &current_ship_mesh_[0].color);
         ctx.setVertexPointer(3, sizeof(Vertex), &current_ship_mesh_[0].position);
-        ctx.drawArray2(ffr::DrawType::Points, 0, current_ship_mesh_.size());
+        ctx.drawArray2(ffr::DrawType::Triangles, 0, current_ship_mesh_.size());
 
         ctx.present();
     }
