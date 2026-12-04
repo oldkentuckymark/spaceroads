@@ -453,11 +453,7 @@ public:
         auto const vertIncrem  = vs * verts_per_prim;
         auto const colorIncrem = cs * verts_per_prim;
 
-        if constexpr(VERTEX_SIZE == 2)
-        {
-
-        }
-        else if constexpr (VERTEX_SIZE == 3)
+        if constexpr (true)
         {
             if constexpr(DT == DrawType::Points)
             {
@@ -972,7 +968,9 @@ protected:
             return false;
         }
 
-        const fixed32 t = (near_z_ - a.z) / (b.z - a.z);
+        //const fixed32 t = (near_z_ - a.z) / (b.z - a.z);
+        const fixed32 t = (near_z_ - a.z) * ffm::clipInv(b.z - a.z);
+
         const vec3 hit
         {
             ffm::mix(a.x, b.x, t),
@@ -1033,19 +1031,23 @@ protected:
 
             // t = (edge - p) / d, |t| <= 1, so d * t cannot overflow.
             if (c & OUT_T) {                // y = +1
-                const fixed32 t = (one - p.y) / dy;
+                //const fixed32 t = (one - p.y) / dy;
+                const fixed32 t = (one - p.y) * ffm::clipInv(dy);
                 p.x += dx * t;
                 p.y  = one;
             } else if (c & OUT_B) {         // y = -1
-                const fixed32 t = (none - p.y) / dy;
+                //const fixed32 t = (none - p.y) / dy;
+                const fixed32 t = (none - p.y) * ffm::clipInv(dy);
                 p.x += dx * t;
                 p.y  = none;
             } else if (c & OUT_R) {         // x = +1
-                const fixed32 t = (one - p.x) / dx;
+                //const fixed32 t = (one - p.x) / dx;
+                const fixed32 t = (one - p.x) * ffm::clipInv(dx);
                 p.y += dy * t;
                 p.x  = one;
             } else {                        // x = -1
-                const fixed32 t = (none - p.x) / dx;
+                //const fixed32 t = (none - p.x) / dx;
+                const fixed32 t = (none - p.x) * ffm::clipInv(dx);
                 p.y += dy * t;
                 p.x  = none;
             }
@@ -1092,7 +1094,8 @@ protected:
             }
             if (currIn != nextIn)
             {
-                fixed32 t = (near_z_ - curr.z) / (next.z - curr.z);
+                //fixed32 t = (near_z_ - curr.z) / (next.z - curr.z);
+                fixed32 t = (near_z_ - curr.z) * ffm::clipInv(next.z - curr.z);
                 clipped.emplace_back(curr.x + (next.x - curr.x) * t,curr.y + (next.y - curr.y) * t,near_z_);
             }
         };
@@ -1140,7 +1143,8 @@ protected:
             }
             if (currIn != nextIn)
             {
-                fixed32 t = (near_z_ - curr.z) / (next.z - curr.z);
+                //fixed32 t = (near_z_ - curr.z) / (next.z - curr.z);
+                fixed32 t = (near_z_ - curr.z) * ffm::clipInv(next.z - curr.z);
                 clipped.emplace_back(curr.x + (next.x - curr.x) * t,curr.y + (next.y - curr.y) * t,near_z_);
             }
         };

@@ -351,6 +351,42 @@ consteval auto makeInvDivTable() -> std::array<fixed32, INVDIV_N>
     return table;
 }
 
+consteval auto makeClipInvTable()
+{
+    constexpr size_t CLIP_INV_N = 1024;
+    constexpr uint32_t CLIP_INV_MAX_UNITS = 4;
+    constexpr uint32_t CLIP_INV_MAX_RAW = CLIP_INV_MAX_UNITS << fixed32::FIX_SHIFT;
+    constexpr uint32_t CLIP_INV_MIN_RAW = 256;
+    constexpr int32_t CLIP_INV_MAX_RAW_VAL = 256 << fixed32::FIX_SHIFT;
+    constexpr double STEP_RAW =
+        static_cast<double>(CLIP_INV_MAX_RAW) / static_cast<double>(CLIP_INV_N);
+
+    std::array<fixed32, CLIP_INV_N> table{};
+
+    for (size_t i = 0; i < CLIP_INV_N; ++i)
+    {
+        double const raw_x = (static_cast<double>(i) + 0.5) * STEP_RAW;
+        double const effective_raw =
+            (raw_x < static_cast<double>(CLIP_INV_MIN_RAW))
+                ? static_cast<double>(CLIP_INV_MIN_RAW)
+                : raw_x;
+
+        double const rcp_raw =
+            (static_cast<double>(fixed32::FIX_SCALE) * static_cast<double>(fixed32::FIX_SCALE)) /
+            effective_raw;
+
+        if (rcp_raw > static_cast<double>(CLIP_INV_MAX_RAW_VAL))
+        {
+            table[i] = fixed32::fromRaw(CLIP_INV_MAX_RAW_VAL);
+        }
+        else
+        {
+            table[i] = fixed32::fromRaw(static_cast<int32_t>(rcp_raw + 0.5));
+        }
+    }
+
+    return table;
+}
 
 static constexpr LUT SINTABLE{makeSinTable()};
 
@@ -381,6 +417,34 @@ static constexpr LUT SINTABLE{makeSinTable()};
     fixed32 const r = table[idx];
     return (z.data < 0) ? -r : r;
 }
+
+[[nodiscard]] constexpr auto clipInv(fixed32 const x) -> fixed32
+{
+    constexpr size_t CLIP_INV_N = 1024;
+    constexpr uint32_t CLIP_INV_MAX_UNITS = 4;
+    constexpr uint32_t CLIP_INV_MAX_RAW = CLIP_INV_MAX_UNITS << fixed32::FIX_SHIFT;
+    constexpr uint32_t CLIP_INV_BUCKET_RAW = CLIP_INV_MAX_RAW / CLIP_INV_N;
+
+    static constexpr auto CLIP_INV_TABLE = makeClipInvTable();
+
+    if (x.data == 0)
+    {
+        return fixed32::fromRaw(0);
+    }
+
+    bool const neg = x.data < 0;
+    uint32_t const abs_raw = static_cast<uint32_t>(neg ? -x.data : x.data);
+
+    uint32_t idx = abs_raw / CLIP_INV_BUCKET_RAW;
+    if (idx >= CLIP_INV_N)
+    {
+        idx = static_cast<uint32_t>(CLIP_INV_N - 1);
+    }
+
+    fixed32 const r = CLIP_INV_TABLE[idx];
+    return neg ? -r : r;
+}
+
 [[nodiscard]] constexpr auto radiansToGamdegs(fixed32 const a) -> int16_t
 {
     // 1. Single fixed-point multiply

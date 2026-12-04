@@ -29,7 +29,7 @@ public:
         //if (!current_level_ || !current_player_) [[unlikely]] return;
 
         ctx.setFaceCulling(ffr::FaceCullMode::Back);
-        ctx.setClipMode(ffr::PolygonClipMode::Accurate);
+        ctx.setClipMode(ffr::PolygonClipMode::Trivial);
         ctx.clear();
 
         // 1. Update camera position and view angle
