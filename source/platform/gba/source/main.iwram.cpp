@@ -298,6 +298,9 @@ private:
 
 int main(void)
 {
+    //fast rom access and prefetch ON
+    *reinterpret_cast<volatile std::uint16_t*>(0x04000204) = 0x4317;
+
     // Set up the interrupt handlers
     irqInit();
     //irqSet( IRQ_VBLANK, VblankInterrupt);

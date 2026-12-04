@@ -78,22 +78,33 @@ public:
             camera_.yaw = camera_.yaw + 0.5_fx;
         }
 
-
     }
 
-    auto checkCollision() -> void
+    auto update(ffm::fixed32 const dt) -> void
     {
-
-
-
-
-    }
-
-    auto update(ffm::fixed32 dt) -> void
-    {
+        //simulate
         player_.position = player_.position + (player_.velocity * dt);
         camera_.position = player_.position + ffm::vec3{0.0_fx, 1.0_fx, -1.5_fx};
         player_.velocity.z = 0.0_fx;
+
+
+        //check colliiosns and game state, then resolve
+
+        //gather 4 touching cells to player
+        //int px = player_.position.x;
+        //int pz = player_.position.z;
+
+        std::array<Cell::Collision, 4> cells = [&]()
+        {
+            std::array<Cell::Collision, 4> r;
+            //for(x = px-1; )
+
+            return r;
+        }();
+
+
+
+
     }
 
 private:
