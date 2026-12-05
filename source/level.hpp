@@ -47,7 +47,7 @@ public:
 
 
 
-    consteval Level(int16_t const oxygen, int16_t const gravity, ffm::vec3 const sunVector = {0.0_fx,1.0_fx,0.0_fx}, ffm::vec3 const sunColor = {1.0_fx,1.0_fx,1.0_fx}) :
+    consteval Level(int16_t const oxygen, int16_t const gravity, ffm::vec3 const sunVector = {0.56_fx,1.0_fx,0.0_fx}, ffm::vec3 const sunColor = {1.0_fx,1.0_fx,1.0_fx}) :
         oxygen_(oxygen), gravity_(gravity), sun_vector_(sunVector), sun_color_(sunColor)
     {
 

@@ -29,6 +29,7 @@ public:
 
         ctx.setFaceCulling(ffr::FaceCullMode::Back);
         ctx.setClipMode(ffr::PolygonClipMode::Trivial);
+
         ctx.clear();
         auto& campos = ctx.getVertexFunction().camPos;
         campos = current_player_->position + ffm::vec3{0.0_fx,2.0_fx,-2.0_fx};
@@ -38,9 +39,11 @@ public:
 
         int16_t const pz = static_cast<int16_t>(current_player_->position.z) / 2;
 
-        for(int16_t z = pz + DRAW_DISTANCE; z >= pz; --z)
+        for(int16_t z = pz + DRAW_DISTANCE; z >= pz-1; --z)
         {
+
             if(z < 0) {break;}
+            if((z-pz) == 1) {ctx.setClipMode(ffr::PolygonClipMode::Accurate);}
             if(z >= current_level_->getLength()) {continue;}
 
 
