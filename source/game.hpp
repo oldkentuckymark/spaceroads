@@ -91,16 +91,24 @@ public:
         //check colliiosns and game state, then resolve
 
         //gather 4 touching cells to player
-        //int px = player_.position.x;
-        //int pz = player_.position.z;
+        //int16_t gridx = ffm::fixed32::floor(player_.position.x);
+        //int16_t gridz = ffm::fixed32::floor(player_.position.z) / 2;
 
-        std::array<Cell::Collision, 4> cells = [&]()
+        int16_t startGX = ffm::fixed32::floor(player_.bBox.min.x + player_.position.x);
+        int16_t endGX   = ffm::fixed32::floor(player_.bBox.max.x + player_.position.x);
+        int16_t startGZ = ffm::fixed32::floor((player_.bBox.min.z + player_.position.z).halved());
+        int16_t endGZ   = ffm::fixed32::floor((player_.bBox.max.z + player_.position.z).halved());
+
+        for (int16_t y = startGZ; y <= endGZ; ++y)
         {
-            std::array<Cell::Collision, 4> r;
-            //for(x = px-1; )
-
-            return r;
-        }();
+            for (int16_t x = startGX; x <= endGX; ++x)
+            {
+                if(current_level_->isInBounds(x, y) && current_level_->getCell(x, y).collision != Cell::Collision::Empty)
+                {
+                    player_.position = player_.position + ffp::intersect(player_.bBox, {});
+                }
+            }
+        }
 
 
 
