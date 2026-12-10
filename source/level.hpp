@@ -36,6 +36,12 @@ public:
     [[nodiscard]] constexpr virtual auto getSunVector() const -> ffm::vec3;
 
     [[nodiscard]] consteval virtual auto getcolorBufferPointer(Cell::Collision col, uint16_t const idx) const -> Color const*;
+
+    [[nodiscard]] constexpr virtual auto isInBounds(int16_t w, int16_t l) const -> bool
+    {
+        return w >= 0 && w < getWidth() && l >= 0 && l < getLength();
+    }
+
 };
 
 
