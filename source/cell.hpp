@@ -3,6 +3,7 @@
 
 #include "color.hpp"
 #include <cstdint>
+#include "ffp.hpp"
 
 class Cell
 {
@@ -89,6 +90,15 @@ public:
     Type type{Type::Normal};
     Color topColor{0};
     Color sideColor{0};
+
+
+    constexpr static ffp::AABB PlaneLow{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.0_fx,2.0_fx} };
+    constexpr static ffp::AABB PlaneMid{ {0.0_fx,0.5_fx,0.0_fx}, {1.0_fx,0.5_fx,2.0_fx} };
+    constexpr static ffp::AABB PlaneHigh{ {0.0_fx,1.0_fx,0.0_fx}, {1.0_fx,1.0_fx,2.0_fx} };
+    constexpr static ffp::AABB BoxMid{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.5_fx,2.0_fx} };
+    constexpr static ffp::AABB BoxHigh{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,1.0_fx,2.0_fx} };
+    constexpr static ffp::AABB BoxTop{ {0.0_fx,1.0_fx,0.0_fx}, {1.0_fx,1.25_fx,2.0_fx} };
+
 
 private:
 

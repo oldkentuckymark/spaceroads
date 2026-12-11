@@ -101,15 +101,15 @@ public:
 
         for (int16_t y = startGZ; y <= endGZ; ++y)
         {
+
             for (int16_t x = startGX; x <= endGX; ++x)
             {
                 if(current_level_->isInBounds(x, y) && current_level_->getCell(x, y).collision != Cell::Collision::Empty)
                 {
-                    player_.position = player_.position + ffp::intersect(player_.bBox, {});
+                    //player_.position = player_.position + ffp::intersect(player_.bBox, {0.1_fx,0.1_fx,0.1_fx});
                 }
             }
         }
-
 
 
 

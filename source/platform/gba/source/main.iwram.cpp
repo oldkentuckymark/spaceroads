@@ -308,6 +308,7 @@ int main(void)
     GameTimer timer{30};
     timer.start();
     Game game;
+    game.setCurrentLevel(&level0);
     Renderer<Context> renderer;
 
 
