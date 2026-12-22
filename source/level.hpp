@@ -8,6 +8,7 @@
 #include "util.hpp"
 #include "cell.hpp"
 #include "mesh.hpp"
+#include "ffm.hpp"
 
 struct LevelParseResult
 {
@@ -42,6 +43,8 @@ public:
         return w >= 0 && w < getWidth() && l >= 0 && l < getLength();
     }
 
+    [[nodiscard]] constexpr virtual auto getGravity() const -> ffm::fixed32;
+
 };
 
 
@@ -53,7 +56,7 @@ public:
 
 
 
-    consteval Level(int16_t const oxygen, int16_t const gravity, ffm::vec3 const sunVector = {0.56_fx,1.0_fx,0.0_fx}, ffm::vec3 const sunColor = {1.0_fx,1.0_fx,1.0_fx}) :
+    consteval Level(int16_t const oxygen, ffm::fixed32 const gravity, ffm::vec3 const sunVector = {0.56_fx,1.0_fx,0.0_fx}, ffm::vec3 const sunColor = {1.0_fx,1.0_fx,1.0_fx}) :
         oxygen_(oxygen), gravity_(gravity), sun_vector_(sunVector), sun_color_(sunColor)
     {
 
@@ -462,8 +465,10 @@ public:
         return cp;
     }
 
+    [[nodiscard]] constexpr auto getGravity() const -> ffm::fixed32 override {return gravity_;}
 
-//rprivate:
+
+//private:
     [[nodiscard]] consteval static auto parseCsvLevel(auto sl) -> LevelParseResult
     {
         constexpr char level0csv[] =
@@ -562,7 +567,7 @@ public:
     constexpr static std::array< Cell, LEVEL_WIDTH * length_> cells{util::make_array<Cell,LEVEL_WIDTH*length_>(parseCsvLevel(SL).cells)};
 
     int16_t oxygen_;
-    int16_t gravity_;
+    ffm::fixed32 gravity_;
     ffm::vec3 sun_vector_;
     ffm::vec3 sun_color_;
 
@@ -594,22 +599,22 @@ public:
 
 
 
-constexpr static Level<"../data/levels/level0.txt"> level0(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level1(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level2(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level3(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level4(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level5(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level6(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level7(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level8(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level9(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level10(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level11(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level12(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level13(100,500);
-constexpr static Level<"../data/levels/level0.txt"> level14(100,500);
-constexpr static Level<"../data/levels/level1.txt"> level15(100,500);
+constexpr static Level<"../data/levels/level0.txt"> level0(100,0.02_fx);
+constexpr static Level<"../data/levels/level1.txt"> level1(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level2(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level3(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level4(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level5(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level6(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level7(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level8(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level9(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level10(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level11(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level12(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level13(100,1.0_fx);
+constexpr static Level<"../data/levels/level0.txt"> level14(100,1.0_fx);
+constexpr static Level<"../data/levels/level1.txt"> level15(100,1.0_fx);
 
 
 constexpr static std::array<ILevel const *, 16> Levels

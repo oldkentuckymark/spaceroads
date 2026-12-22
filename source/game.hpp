@@ -50,25 +50,35 @@ public:
 
         if(inputs[UP])
         {
-            player_.velocity.z = player_.xSpeed;
-
+            player_.velocity.z += player_.zAcceleration;
         }
         if(inputs[DOWN])
         {
-            player_.velocity.z =  -player_.xSpeed;
+            player_.velocity.z -= player_.zAcceleration;
         }
         if(inputs[RIGHT])
         {
-            player_.velocity.x = player_.xSpeed;
+            player_.velocity.x += player_.maxVelocity.x;
         }
         if(inputs[LEFT])
         {
-            player_.velocity.x = -player_.xSpeed;
+            player_.velocity.x -= player_.maxVelocity.x;
         }
-        if(!inputs[LEFT] && !inputs[RIGHT])
+
+        if(inputs[A])
         {
-            player_.velocity.x = 0.0_fx;
+            if(!player_.isJumping && !player_.isFalling)
+            {
+                player_.velocity.y += player_.jumpAcceleration;
+
+
+                player_.isJumping = true;
+            }
         }
+
+
+
+
         if(inputs[L])
         {
             camera_.yaw = camera_.yaw - 0.5_fx;
@@ -82,10 +92,28 @@ public:
 
     auto update(ffm::fixed32 const dt) -> void
     {
+
         //simulate
+        player_.velocity.y -= current_level_->getGravity();
+
+
+
+
+
+
+
+        if(player_.velocity.x > player_.maxVelocity.x) {player_.velocity.x = player_.maxVelocity.x;}
+        if(player_.velocity.y > player_.maxVelocity.y) {player_.velocity.y = player_.maxVelocity.y;}
+        if(player_.velocity.z > player_.maxVelocity.z) {player_.velocity.z = player_.maxVelocity.z;}
+        if(player_.velocity.x < -player_.maxVelocity.x) {player_.velocity.x = -player_.maxVelocity.x;}
+        if(player_.velocity.y < -player_.maxVelocity.y) {player_.velocity.y = -player_.maxVelocity.y;}
+        if(player_.velocity.z < -player_.maxVelocity.z) {player_.velocity.z = -player_.maxVelocity.z;}
+
         player_.position = player_.position + (player_.velocity * dt);
-        camera_.position = player_.position + ffm::vec3{0.0_fx, 1.0_fx, -1.5_fx};
-        player_.velocity.z = 0.0_fx;
+
+
+        player_.velocity.x = 0.0_fx;
+
 
 
         //check colliiosns and game state, then resolve
@@ -106,13 +134,13 @@ public:
             {
                 if(current_level_->isInBounds(x, y) && current_level_->getCell(x, y).collision != Cell::Collision::Empty)
                 {
-                    //player_.position = player_.position + ffp::intersect(player_.bBox, {0.1_fx,0.1_fx,0.1_fx});
+                    player_.position = player_.position + ffp::intersect(player_.bBox, {0.1_fx,0.1_fx,0.1_fx});
                 }
             }
         }
 
 
-
+       camera_.position = player_.position + ffm::vec3{0.0_fx, 1.0_fx, -1.5_fx};
     }
 
 private:

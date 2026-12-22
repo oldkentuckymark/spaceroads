@@ -84,6 +84,52 @@ public:
 
     }
 
+    static consteval auto getBBox(Cell const & cell) -> ffp::AABB const&
+    {
+        switch (cell.collision)
+        {
+        case Collision::Empty:
+            return BBoxEmpty;
+            break;
+        case Collision::PlaneLow:
+            return BBoxPlaneLow;
+            break;
+        case Collision::BlockLow:
+            return BBoxPlaneMid;
+            break;
+        case Collision::TunnelLow:
+            return BBoxBoxMid;
+            break;
+        case Collision::TunnelPlaneLow:
+            break;
+        case Collision::TunnelBlockLow:
+            break;
+        case Collision::PlaneMid:
+            break;
+        case Collision::BlockMid:
+            break;
+        case Collision::TunnelMid:
+            break;
+        case Collision::TunnelPlaneMid:
+            break;
+        case Collision::TunnelBlockMid:
+            break;
+        case Collision::PlaneHigh:
+            break;
+        case Collision::BlockHigh:
+            break;
+        case Collision::TunnelHigh:
+            break;
+        case Collision::TunnelPlaneHigh:
+            break;
+        case Collision::TunnelBlockHigh:
+            break;
+
+        default:
+            break;
+        }
+    }
+
     ~Cell() = default;
 
     Collision collision{Collision::Empty};
@@ -92,13 +138,13 @@ public:
     Color sideColor{0};
 
 
-    constexpr static ffp::AABB PlaneLow{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.0_fx,2.0_fx} };
-    constexpr static ffp::AABB PlaneMid{ {0.0_fx,0.5_fx,0.0_fx}, {1.0_fx,0.5_fx,2.0_fx} };
-    constexpr static ffp::AABB PlaneHigh{ {0.0_fx,1.0_fx,0.0_fx}, {1.0_fx,1.0_fx,2.0_fx} };
-    constexpr static ffp::AABB BoxMid{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.5_fx,2.0_fx} };
-    constexpr static ffp::AABB BoxHigh{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,1.0_fx,2.0_fx} };
-    constexpr static ffp::AABB BoxTop{ {0.0_fx,1.0_fx,0.0_fx}, {1.0_fx,1.25_fx,2.0_fx} };
-
+    constexpr static ffp::AABB BBoxEmpty{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.0_fx,2.0_fx} };
+    constexpr static ffp::AABB BBoxPlaneLow{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.0_fx,2.0_fx} };
+    constexpr static ffp::AABB BBoxPlaneMid{ {0.0_fx,0.5_fx,0.0_fx}, {1.0_fx,0.5_fx,2.0_fx} };
+    constexpr static ffp::AABB BBoxPlaneHigh{ {0.0_fx,1.0_fx,0.0_fx}, {1.0_fx,1.0_fx,2.0_fx} };
+    constexpr static ffp::AABB BBoxBoxMid{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,0.5_fx,2.0_fx} };
+    constexpr static ffp::AABB BBoxBoxHigh{ {0.0_fx,0.0_fx,0.0_fx}, {1.0_fx,1.0_fx,2.0_fx} };
+    constexpr static ffp::AABB BBoxBoxTop{ {0.0_fx,1.0_fx,0.0_fx}, {1.0_fx,1.25_fx,2.0_fx} };
 
 private:
 
